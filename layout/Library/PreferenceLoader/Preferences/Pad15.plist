@@ -51,9 +51,9 @@
 			<key>defaults</key>
 			<string>com.local.pad15</string>
 			<key>key</key>
-			<string>widgets</string>
+			<string>cc</string>
 			<key>label</key>
-			<string>Виджеты на первой странице</string>
+			<string>Пункт управления сверху</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -63,9 +63,33 @@
 			<key>defaults</key>
 			<string>com.local.pad15</string>
 			<key>key</key>
-			<string>statusbar</string>
+			<string>lock</string>
 			<key>label</key>
-			<string>Статус-бар с датой</string>
+			<string>Отключить свайп разблокировки</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.local.pad15</string>
+			<key>key</key>
+			<string>home</string>
+			<key>label</key>
+			<string>Home не закрывает приложения</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.local.pad15</string>
+			<key>key</key>
+			<string>bar</string>
+			<key>label</key>
+			<string>Полоска жестов</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -77,7 +101,7 @@
 			<key>key</key>
 			<string>panels</string>
 			<key>label</key>
-			<string>Пункт управления, баннеры, папки</string>
+			<string>Баннеры и папки</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -89,7 +113,7 @@
 			<key>key</key>
 			<string>apps</string>
 			<key>label</key>
-			<string>Карточки и алерты в приложениях</string>
+			<string>Карточки и алерты</string>
 		</dict>
 	</array>
 </dict>
