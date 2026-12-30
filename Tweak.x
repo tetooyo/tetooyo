@@ -144,16 +144,18 @@ static void p15LayoutDock(UIView *dock) {
 
     NSUInteger total = icons.count + recents.count;
     UIView *blur = p15Subview(dock, 1500, ^UIView *{
-        UIVisualEffectView *e = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleLight]];
+        UIView *e = [UIView new];
+        e.backgroundColor = [UIColor colorWithWhite:1 alpha:0.22];
         e.layer.cornerRadius = 28;
-        e.clipsToBounds = YES;
+        e.layer.borderWidth = 0.5;
+        e.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor;
         e.userInteractionEnabled = NO;
         return e;
     });
     [dock insertSubview:blur atIndex:0];
     UIView *line = p15Subview(dock, 1501, ^UIView *{
         UIView *l = [UIView new];
-        l.backgroundColor = [UIColor colorWithWhite:0 alpha:0.25];
+        l.backgroundColor = [UIColor colorWithWhite:1 alpha:0.4];
         return l;
     });
     for (int k = 0; k < 3; k++) [[dock viewWithTag:1600 + k] removeFromSuperview];
@@ -174,12 +176,15 @@ static void p15LayoutDock(UIView *dock) {
     CGFloat x = left + pad + size / 2;
     for (UIView *v in icons) {
         [(UIView *)ivarOf(v, "_labelView") setHidden:YES];
-        UIView *img = ivarOf(v, "_iconImageView") ?: v;
+        UIView *img = ivarOf(v, "_iconImageView");
+        for (UIView *sub in v.subviews)
+            if ([sub isKindOfClass:%c(SBIconImageView)]) { img = sub; break; }
+        if (!img) img = v;
         v.transform = CGAffineTransformIdentity;
         CGFloat k = size / MAX(img.bounds.size.width, 1);
-        CGPoint c = [v convertPoint:CGPointMake(CGRectGetMidX(img.bounds), CGRectGetMidY(img.bounds)) fromView:img];
-        v.center = CGPointMake(x - (c.x - v.bounds.size.width / 2) * k, cy - (c.y - v.bounds.size.height / 2) * k);
         v.transform = CGAffineTransformMakeScale(k, k);
+        CGPoint real = [dock convertPoint:CGPointMake(CGRectGetMidX(img.bounds), CGRectGetMidY(img.bounds)) fromView:img];
+        v.center = CGPointMake(v.center.x + x - real.x, v.center.y + cy - real.y);
         x += size + gap;
     }
     if (!line.hidden) {
@@ -192,10 +197,7 @@ static void p15LayoutDock(UIView *dock) {
         b.tag = 1600 + n++;
         b.bundleID = bid;
         b.frame = CGRectMake(x - size / 2, cy - size / 2, size, size);
-        [b setImage:[UIImage _applicationIconImageForBundleIdentifier:bid format:2 scale:[UIScreen mainScreen].scale] forState:UIControlStateNormal];
-        b.imageView.contentMode = UIViewContentModeScaleAspectFit;
-        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentFill;
-        b.contentVerticalAlignment = UIControlContentVerticalAlignmentFill;
+        [b setBackgroundImage:[UIImage _applicationIconImageForBundleIdentifier:bid format:2 scale:[UIScreen mainScreen].scale] forState:UIControlStateNormal];
         [b addTarget:b action:@selector(launch) forControlEvents:UIControlEventTouchUpInside];
         [dock addSubview:b];
         x += size + gap;
