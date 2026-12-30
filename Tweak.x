@@ -4,20 +4,21 @@
 
 // ---------- private classes ----------
 @interface SBDockView : UIView @end
-@interface SBRootIconListView : UIView @end
-@interface SBRootFolderController : UIViewController
-- (id)iconListViewAtIndex:(NSUInteger)index;
-@end
 @interface SBFolderBackgroundView : UIView @end
 @interface SBControlCenterContentContainerView : UIView @end
 @interface SBBannerContextView : UIView @end
-@interface SBStatusBarStateAggregator : NSObject
-- (void)_updateTimeItems;
-@end
-@interface UIStatusBarForegroundView : UIView @end
+@interface SBLockScreenView : UIView @end
 @interface _UIAlertControllerView : UIView @end
+@interface SBHomeHardwareButton : NSObject @end
+@interface SBLockScreenManager : NSObject
++ (id)sharedInstance;
+- (BOOL)isUILocked;
+@end
+@interface UIApplication (P15)
+- (id)_accessibilityFrontMostApplication;
+@end
 
-static BOOL pDock, pWidgets, pStatus, pPanels, pApps;
+static BOOL pDock, pCC, pLock, pBar, pHome, pPanels, pApps;
 
 // Returns nil instead of crashing if the ivar does not exist
 static id ivarOf(id obj, const char *name) {
@@ -84,90 +85,105 @@ static id ivarOf(id obj, const char *name) {
     UIView *bg = ivarOf(self, "_backgroundView");
     UIView *icons = ivarOf(self, "_iconListView");
     if (!bg || !icons || !icons.subviews.count) return;
+    [(UIView *)ivarOf(self, "_highlightView") setHidden:YES];
+    icons.transform = CGAffineTransformIdentity;
     CGRect u = CGRectNull;
-    for (UIView *v in icons.subviews)
-        if (!v.hidden) u = CGRectUnion(u, [self convertRect:v.frame fromView:icons]);
+    for (UIView *v in icons.subviews) {
+        if (v.hidden) continue;
+        [(UIView *)ivarOf(v, "_labelView") setHidden:YES];
+        UIView *img = ivarOf(v, "_iconImageView") ?: v;
+        u = CGRectUnion(u, [self convertRect:img.bounds fromView:img]);
+    }
     if (CGRectIsNull(u)) return;
-    CGRect f = CGRectIntersection(CGRectInset(u, -20, -8), self.bounds);
-    bg.frame = f;
+    CGFloat lift = CGRectGetMaxY(self.bounds) - 26 - CGRectGetMaxY(u);
+    icons.transform = CGAffineTransformMakeTranslation(0, lift);
+    bg.frame = CGRectOffset(CGRectInset(u, -16, -12), 0, lift);
     bg.layer.cornerRadius = 30;
     bg.clipsToBounds = YES;
 }
 %end
 %end
 
-// ---------- SpringBoard: widgets ----------
-%group Widgets
-%hook SBRootIconListView
-- (CGFloat)topIconInset {
-    return %orig + 110;
+// ---------- control center on top ----------
+// The system slides the panel up from the bottom; mirror that position to the top edge
+static void p15Mirror(UIView *v) {
+    CGFloat H = v.superview.bounds.size.height;
+    if (H > 0) v.transform = CGAffineTransformMakeTranslation(0, H - 2 * v.center.y);
 }
-%end
 
-%hook SBRootFolderController
-- (void)viewDidLayoutSubviews {
+%group CC
+%hook SBControlCenterContentContainerView
+- (void)setFrame:(CGRect)frame {
+    self.transform = CGAffineTransformIdentity;
     %orig;
-    if (![self respondsToSelector:@selector(iconListViewAtIndex:)]) return;
-    UIView *page = [self iconListViewAtIndex:0];
-    if (!page) return;
-    static char key;
-    P15Widgets *w = objc_getAssociatedObject(self, &key);
-    if (!w) {
-        w = [P15Widgets new];
-        objc_setAssociatedObject(self, &key, w, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (w.superview != page) [page addSubview:w];
-    w.center = CGPointMake(CGRectGetMidX(page.bounds), 80);
+    p15Mirror(self);
 }
-%end
-%end
-
-// ---------- status bar ----------
-%group Status
-%hook SBStatusBarStateAggregator
-- (void)_resetTimeItemFormatter {
+- (void)setCenter:(CGPoint)center {
     %orig;
-    NSDateFormatter *f = ivarOf(self, "_timeItemDateFormatter");
-    [f setDateFormat:@"HH:mm  EEE d MMM"];
+    p15Mirror(self);
 }
-%end
-
-%hook UIStatusBarForegroundView
 - (void)layoutSubviews {
     %orig;
-    UIView *time = nil, *wifi = nil, *batt = nil, *service = nil, *pct = nil;
-    for (UIView *v in self.subviews) {
-        NSString *c = NSStringFromClass([v class]);
-        if ([c isEqualToString:@"UIStatusBarTimeItemView"]) time = v;
-        else if ([c isEqualToString:@"UIStatusBarDataNetworkItemView"]) wifi = v;
-        else if ([c isEqualToString:@"UIStatusBarBatteryItemView"]) batt = v;
-        else if ([c isEqualToString:@"UIStatusBarBatteryPercentItemView"]) pct = v;
-        else if ([c isEqualToString:@"UIStatusBarServiceItemView"]) service = v;
+    p15Mirror(self);
+    CAShapeLayer *m = [CAShapeLayer layer];
+    m.path = [UIBezierPath bezierPathWithRoundedRect:self.bounds byRoundingCorners:UIRectCornerBottomLeft | UIRectCornerBottomRight cornerRadii:CGSizeMake(32, 32)].CGPath;
+    self.layer.mask = m;
+}
+%end
+%end
+
+// ---------- lock screen: no swipe to unlock ----------
+%group Lock
+%hook SBLockScreenView
+- (void)layoutSubviews {
+    %orig;
+    UIScrollView *s = ivarOf(self, "_foregroundScrollView");
+    s.panGestureRecognizer.enabled = NO;
+    [(UIView *)ivarOf(self, "_slideToUnlockView") setHidden:YES];
+}
+%end
+%end
+
+// ---------- hardware Home button does not close apps ----------
+%group Home
+%hook SBHomeHardwareButton
+- (void)singlePressUp:(id)arg {
+    BOOL locked = [[%c(SBLockScreenManager) sharedInstance] isUILocked];
+    if (!locked && [[UIApplication sharedApplication] _accessibilityFrontMostApplication]) return;
+    %orig;
+}
+%end
+%end
+
+// ---------- home indicator inside apps ----------
+%group Bar
+%hook UIWindow
+- (void)layoutSubviews {
+    %orig;
+    if (self.windowLevel != UIWindowLevelNormal) return;
+    CGSize size = self.bounds.size;
+    if (size.height < [UIScreen mainScreen].bounds.size.height - 1) return;
+    static char key;
+    UIView *bar = objc_getAssociatedObject(self, &key);
+    if (!bar) {
+        bar = [UIView new];
+        bar.userInteractionEnabled = NO;
+        bar.backgroundColor = [UIColor whiteColor];
+        bar.layer.cornerRadius = 2.5;
+        bar.layer.shadowOpacity = 0.45;
+        bar.layer.shadowRadius = 2;
+        bar.layer.shadowOffset = CGSizeZero;
+        bar.layer.zPosition = 10000;
+        objc_setAssociatedObject(self, &key, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [self addSubview:bar];
     }
-    if (!time) return;
-    CGRect f = time.frame;
-    f.origin.x = 10;
-    time.frame = f;
-    service.hidden = YES;
-    UIView *anchor = pct ?: batt;
-    if (wifi && anchor) {
-        CGRect w = wifi.frame;
-        w.origin.x = CGRectGetMinX(anchor.frame) - w.size.width - 6;
-        wifi.frame = w;
-    }
+    bar.frame = CGRectMake((size.width - 300) / 2, size.height - 11, 300, 5);
 }
 %end
 %end
 
 // ---------- panels ----------
 %group Panels
-%hook SBControlCenterContentContainerView
-- (void)layoutSubviews {
-    %orig;
-    self.layer.cornerRadius = 32;
-    self.clipsToBounds = YES;
-}
-%end
 %hook SBFolderBackgroundView
 - (void)layoutSubviews {
     %orig;
@@ -236,14 +252,16 @@ static BOOL flag(NSDictionary *d, NSString *k) {
     @autoreleasepool {
         NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.local.pad15.plist"];
         if (!flag(d, @"enabled")) return;
-        pDock = flag(d, @"dock"); pWidgets = flag(d, @"widgets"); pStatus = flag(d, @"statusbar");
-        pPanels = flag(d, @"panels"); pApps = flag(d, @"apps");
+        pDock = flag(d, @"dock"); pCC = flag(d, @"cc"); pLock = flag(d, @"lock"); pBar = flag(d, @"bar");
+        pHome = flag(d, @"home"); pPanels = flag(d, @"panels"); pApps = flag(d, @"apps");
         NSString *bid = [NSBundle mainBundle].bundleIdentifier;
         BOOL sb = [bid isEqualToString:@"com.apple.springboard"];
         if (sb && pDock) { %init(Dock); }
-        if (sb && pWidgets) { %init(Widgets); }
+        if (sb && pCC) { %init(CC); }
+        if (sb && pLock) { %init(Lock); }
+        if (sb && pHome) { %init(Home); }
         if (sb && pPanels) { %init(Panels); }
-        if (pStatus) { %init(Status); }
+        if (!sb && pBar) { %init(Bar); }
         if (pApps) { %init(Apps); }
     }
 }
