@@ -1,0 +1,9 @@
+Package: com.local.pad15
+Name: Pad15
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: iPadOS 15 style for iOS 9.3.5 (iPad 3)
+Maintainer: you
+Author: you
+Section: Tweaks
+Depends: mobilesubstrate, preferenceloader, firmware (>= 9.0), firmware (<< 10.0)
