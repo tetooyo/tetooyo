@@ -1,0 +1,30 @@
+name: build
+on: [push, workflow_dispatch]
+
+jobs:
+  deb:
+    runs-on: ubuntu-22.04
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y fakeroot perl rsync
+      - name: Theos
+        run: git clone --depth 1 --recursive https://github.com/theos/theos.git "$THEOS"
+      - name: SDK 9.3
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/sdks
+          git -C /tmp/sdks sparse-checkout set iPhoneOS9.3.sdk
+          cp -r /tmp/sdks/iPhoneOS9.3.sdk "$THEOS/sdks/"
+      - name: Toolchain
+        run: |
+          curl -fsSL -o /tmp/tc.tar.xz https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz
+          mkdir -p "$THEOS/toolchain"
+          tar -xf /tmp/tc.tar.xz -C "$THEOS/toolchain"
+      - name: Build
+        run: make package FINALPACKAGE=1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pad15-deb
+          path: packages/*.deb
